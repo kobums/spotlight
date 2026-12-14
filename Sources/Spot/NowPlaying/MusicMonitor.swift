@@ -39,7 +39,7 @@ final class MusicMonitor {
     private static let showsOtherAppsKey = "nowPlayingShowsOtherApps"
     /// 모니터를 만들기 전에도(위젯을 아직 놓지 않았을 때) 메뉴가 읽고 쓸 수 있게 저장값을 따로 연다.
     static var storedShowsOtherApps: Bool {
-        get { UserDefaults.standard.object(forKey: showsOtherAppsKey) as? Bool ?? true }
+        get { UserDefaults.standard.bool(forKey: showsOtherAppsKey, default: true) }
         set { UserDefaults.standard.set(newValue, forKey: showsOtherAppsKey) }
     }
     private var pollInterval: TimeInterval?

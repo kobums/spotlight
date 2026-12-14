@@ -23,7 +23,7 @@ enum LoginItemManager {
             try SMAppService.mainApp.register()
             defaults.set(true, forKey: didAutoRegisterKey)
         } catch {
-            NSLog("로그인 항목 등록 실패: \(error.localizedDescription)")
+            SpotLog.error("로그인 항목 등록 실패: \(error.localizedDescription)")
         }
     }
 
@@ -37,7 +37,7 @@ enum LoginItemManager {
                 UserDefaults.standard.set(true, forKey: didAutoRegisterKey)
             }
         } catch {
-            NSLog("로그인 항목 전환 실패: \(error.localizedDescription)")
+            SpotLog.error("로그인 항목 전환 실패: \(error.localizedDescription)")
         }
     }
 }

@@ -53,7 +53,7 @@ final class KeyRemapManager {
     private var reapplyWork: DispatchWorkItem?
 
     var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+        UserDefaults.standard.bool(forKey: enabledKey, default: true)
     }
 
     /// 앱 시작 시 호출 — 활성이면 적용하고, 키보드 연결·잠자기 해제 감시 시작

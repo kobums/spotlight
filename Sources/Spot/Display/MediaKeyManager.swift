@@ -49,7 +49,7 @@ final class MediaKeyManager {
     private var permissionPoll: Timer?
 
     var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+        UserDefaults.standard.bool(forKey: enabledKey, default: true)
     }
 
     /// 탭이 실제로 살아 있는지 (권한 없으면 false)
