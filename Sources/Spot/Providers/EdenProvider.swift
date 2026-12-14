@@ -7,13 +7,12 @@ import AppKit
 ///
 /// 주의: eden 0.2.1 이하에는 CLI가 없어서 인자를 줘도 GUI가 하나 더 뜬다. 그래서 바이너리를
 /// 부르기 전에 반드시 번들 Info.plist 버전(0.2.2 이상)을 확인하고, 확인할 수 없으면 부르지 않는다.
-final class EdenProvider {
-    static func isEdenQuery(_ query: String) -> Bool {
+final class EdenProvider: ModeProvider {
+    static func handles(_ query: String) -> Bool {
         let q = query.lowercased()
         return q == "eden" || q.hasPrefix("eden ")
     }
 
-    /// 수집이 비동기라 결과는 항상 콜백으로 전달 (메인 스레드)
     var onResults: (([SearchResult]) -> Void)?
 
     static let minimumVersion = "0.2.2"
@@ -43,14 +42,10 @@ final class EdenProvider {
         let sendText: String?
     }
 
-    private var cached: [Session] = []
-    private var cachedAt = Date.distantPast
-    private let cacheLifetime: TimeInterval = 2
-    private var isCollecting = false
-    private var pendingQuery: ParsedQuery?
+    private let cache = CollectionCache<Session, ParsedQuery>(lifetime: 2, qos: .userInitiated)
 
     func search(_ query: String) {
-        guard Self.isEdenQuery(query) else { return }
+        guard Self.handles(query) else { return }
         let parsed = Self.parse(query)
 
         let binary: URL
@@ -62,35 +57,19 @@ final class EdenProvider {
             return
         }
 
-        if Date().timeIntervalSince(cachedAt) < cacheLifetime {
+        if cache.isFresh() {
             deliver(results(for: parsed))
             return
         }
 
-        pendingQuery = parsed
-        guard !isCollecting else { return }
-        isCollecting = true
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        cache.refresh(for: parsed, collect: {
             let output = Self.run(binary, ["list", "--json"])
             let sessions = output.flatMap { Self.parseSessions(Data($0.utf8)) }
             if sessions == nil { SpotLog.info("eden list --json 실패") }
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.isCollecting = false
-                self.cached = sessions ?? []
-                self.cachedAt = Date()
-                if let pending = self.pendingQuery {
-                    self.pendingQuery = nil
-                    self.onResults?(self.results(for: pending))
-                }
-            }
-        }
-    }
-
-    /// 항상 다음 런루프에 전달 — syncResults 반환값이 콜백 결과를 덮어쓰지 않게
-    private func deliver(_ results: [SearchResult]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.onResults?(results)
+            return sessions ?? []
+        }) { [weak self] pending in
+            guard let self else { return }
+            self.onResults?(self.results(for: pending))
         }
     }
 
@@ -141,9 +120,9 @@ final class EdenProvider {
     private func results(for query: ParsedQuery) -> [SearchResult] {
         var matched: [Session]
         if query.term.isEmpty {
-            matched = cached.sorted { $0.id < $1.id }
+            matched = cache.items.sorted { $0.id < $1.id }
         } else {
-            matched = cached
+            matched = cache.items
                 .compactMap { session in Self.matchScore(query.term, session).map { (session, $0) } }
                 .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.id < $1.0.id }
                 .map(\.0)
@@ -154,7 +133,7 @@ final class EdenProvider {
                 return [infoResult("보낼 명령을 입력하세요", "eden \(query.term) > make test — Enter로 세션에 입력")]
             }
             guard !matched.isEmpty else {
-                return [infoResult(cached.isEmpty ? "eden 세션 없음" : "일치하는 세션 없음",
+                return [infoResult(cache.items.isEmpty ? "eden 세션 없음" : "일치하는 세션 없음",
                                    "\"\(query.term)\"에 보낼 수 없음")]
             }
             return matched.prefix(20).enumerated().map { rank, session in
@@ -166,9 +145,9 @@ final class EdenProvider {
             sessionResult(session, score: -Double(rank))
         }
         if results.isEmpty {
-            results.append(infoResult(cached.isEmpty ? "eden 세션 없음" : "일치하는 세션 없음",
-                                      cached.isEmpty ? "eden이 실행 중이 아니거나 열린 탭이 없다"
-                                                     : "이름·폴더·명령·ID로 검색"))
+            results.append(infoResult(cache.items.isEmpty ? "eden 세션 없음" : "일치하는 세션 없음",
+                                      cache.items.isEmpty ? "eden이 실행 중이 아니거나 열린 탭이 없다"
+                                                          : "이름·폴더·명령·ID로 검색"))
         }
         // `eden`만 입력했으면 앱 실행 행도 — 앱 검색을 이 모드가 가로채므로
         if query.term.isEmpty {
@@ -331,24 +310,10 @@ final class EdenProvider {
     /// 성공(종료 코드 0)하면 stdout(captureOutput이 false면 빈 문자열), 실패·시간 초과면 nil.
     /// focus·send는 출력을 받지 않는다 — 자식(GUI 실행용 open 등)이 파이프를 물고 있으면
     /// EOF가 오지 않아 읽기가 끝나지 않을 수 있어서다.
+    /// focus는 GUI가 없으면 띄우고 최대 5초 기다리므로 시간 한도를 넉넉히 둔다.
     private static func run(_ binary: URL, _ arguments: [String], captureOutput: Bool = true) -> String? {
-        let process = Process()
-        process.executableURL = binary
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = captureOutput ? pipe : FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch { return nil }
-        let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        // focus는 GUI가 없으면 띄우고 최대 5초 기다린다
-        DispatchQueue.global().asyncAfter(deadline: .now() + (arguments.first == "focus" ? 7 : 3), execute: timeout)
-        let data = captureOutput ? pipe.fileHandleForReading.readDataToEndOfFile() : Data()
-        process.waitUntilExit()
-        timeout.cancel()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)
+        ProcessRunner.run(binary, arguments, captureOutput: captureOutput,
+                          timeout: arguments.first == "focus" ? 7 : 3)
     }
 
     private static let appIcon: NSImage? = {

@@ -4,7 +4,8 @@ import Foundation
 /// "밝기 스케줄 끄기" / "밝기 스케줄 켜기".
 final class BrightnessScheduleProvider: SearchProvider {
     private static let keywords = ["밝기", "brightness"]
-    private static let scheduleWords: Set<String> = ["스케줄", "스케쥴", "schedule", "일정"]
+    /// "밝기 <이 단어> …"는 이 프로바이더 담당 — DisplayProvider가 같은 표로 양보한다
+    static let scheduleWords: Set<String> = ["스케줄", "스케쥴", "schedule", "일정"]
     private static let offWords: Set<String> = ["끄기", "꺼", "off", "해제", "disable"]
     private static let onWords: Set<String> = ["켜기", "켜", "on", "enable"]
 
@@ -88,7 +89,7 @@ final class BrightnessScheduleProvider: SearchProvider {
         guard !tokens.isEmpty, tokens.count % 2 == 0 else { return nil }
         var entries: [BrightnessScheduler.Entry] = []
         for i in stride(from: 0, to: tokens.count, by: 2) {
-            guard let minute = AwakeProvider.parseClockTime(tokens[i]),
+            guard let minute = TimeParser.clockTime(tokens[i]),
                   let value = Int(tokens[i + 1].replacingOccurrences(of: "%", with: "")),
                   (0...100).contains(value),
                   !entries.contains(where: { $0.minute == minute }) else { return nil }

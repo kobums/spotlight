@@ -159,7 +159,9 @@ Sources/Spot/
 ├── ContentView / ResultRow / PanelChrome / SearchField   # 런처 UI
 ├── SearchViewModel / SearchEngine        # 쿼리 라우팅·랭킹·비동기 병합
 ├── Models / Ranking / FuzzyMatch         # 결과 모델·점수 상수·fzy 매칭+한글 초성
-├── FrecencyStore / ClipboardStore / JSONFileStore   # 학습·히스토리(텍스트·이미지·pin)·영속화
+├── FrecencyStore / ClipboardStore / JSONFileStore   # 학습·히스토리(텍스트·이미지·pin)·영속화 (AppSupport 경로)
+├── OverlayPanel.swift                    # 투명 오버레이 패널·잠깐 뜨는 표시기 (힌트·HUD·배지 공용)
+├── ProcessRunner.swift                   # 외부 명령 실행 (hidutil·osascript·shortcuts·eden)
 ├── SnippetStore.swift                    # 스니펫 저장소 (snippets.json)
 ├── TimerManager.swift                    # 타이머·알람 (메뉴바 카운트다운, 알림·효과음)
 ├── SpotLog.swift                         # 앱 로그 (~/Library/Logs/Spot/spot.log + 통합 로그)
@@ -197,6 +199,8 @@ Sources/Spot/
 │   ├── WindowModeController.swift        #   창 모드 HUD
 │   └── WindowSettings.swift              #   단축키·순환·간격 설정 모델
 └── Providers/                            # SearchProvider 구현들
+    ├── ModeProvider.swift                #   전용 모드 비동기 프로바이더 공통 (수집·캐시·전달)
+    ├── TimeParser.swift                  #   "30분"·"15:30" 시간·시각 해석 (깨어있기·타이머·알람·밝기 스케줄)
     ├── AppProvider / FileSearchProvider / CalculatorProvider
     ├── ClipboardProvider / SystemActionProvider / WebSearchProvider
     ├── BookmarkProvider.swift            #   브라우저 북마크 (Chromium 계열 4종)

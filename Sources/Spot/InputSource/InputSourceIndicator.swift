@@ -7,42 +7,16 @@ import SwiftUI
 /// 키 입력을 받지 않는 순수 표시용 오버레이 — 키 윈도우가 되지 않고 클릭도 통과한다.
 /// 캐럿 위치는 AX로 읽고(보안 입력 등으로 실패하면 마우스 포인터 옆 폴백).
 final class InputSourceIndicator {
-    private var panel: NSPanel?
-    private var hideWork: DispatchWorkItem?
+    private let overlay = TransientOverlay()
 
     func show(badge: String, korean: Bool, duration: Double = 1.0) {
         let position = caretPositionNS() ?? pointerPositionNS()
 
         let size = NSSize(width: 34, height: 34)
         let origin = NSPoint(x: position.x + 12, y: position.y - size.height - 6)
-
-        let panel: NSPanel
-        if let existing = self.panel {
-            panel = existing
-        } else {
-            panel = NSPanel(
-                contentRect: NSRect(origin: origin, size: size),
-                styleMask: [.borderless, .nonactivatingPanel],
-                backing: .buffered,
-                defer: false
-            )
-            panel.level = .screenSaver
-            panel.isOpaque = false
-            panel.backgroundColor = .clear
-            panel.hasShadow = false
-            panel.ignoresMouseEvents = true
-            panel.hidesOnDeactivate = false
-            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            self.panel = panel
-        }
-        panel.contentView = NSHostingView(rootView: IndicatorView(badge: badge, korean: korean))
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
-        panel.orderFrontRegardless()
-
-        hideWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.panel?.orderOut(nil) }
-        hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
+        overlay.show(NSHostingView(rootView: IndicatorView(badge: badge, korean: korean)),
+                     frame: NSRect(origin: origin, size: size),
+                     duration: duration)
     }
 
     // MARK: - 위치
@@ -80,7 +54,7 @@ private struct IndicatorView: View {
             .frame(width: 28, height: 28)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(korean ? Color(red: 1.0, green: 0.87, blue: 0.4) : Color(white: 0.25))
+                    .fill(korean ? Color.hintYellow : Color(white: 0.25))
                     .shadow(color: .black.opacity(0.35), radius: 3, y: 1)
             )
             .overlay(

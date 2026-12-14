@@ -5,12 +5,7 @@ final class SearchEngine {
     private let fileProvider = FileSearchProvider()
     private let clipboardProvider = ClipboardProvider()
     private let webSearchProvider = WebSearchProvider()
-    private let elementProvider = UIElementProvider()
-    private let menuProvider = MenuItemProvider()
     private let emojiProvider = EmojiProvider()
-    private let tabProvider = TabProvider()
-    private let windowSwitcherProvider = WindowSwitcherProvider()
-    private let edenProvider = EdenProvider()
     /// lazy 목록 밖에서 만들어 앱 시작 시 단축어 목록을 미리 받아 둔다
     private let shortcutsProvider = ShortcutsProvider()
 
@@ -22,41 +17,30 @@ final class SearchEngine {
         BookmarkProvider(), WindowCommandProvider(), SnippetProvider(),
     ]
 
+    /// 전용 모드 비동기 프로바이더 — 이 순서로 검사한다:
+    /// UI 요소(";"), 메뉴 항목(">"), 브라우저 탭("탭"/"tab"), 창 전환기("창전환"/"win"), eden 세션("eden")
+    private let modeProviders: [ModeProvider] = [
+        UIElementProvider(), MenuItemProvider(), TabProvider(), WindowSwitcherProvider(), EdenProvider(),
+    ]
+
+    init() {
+        for provider in modeProviders {
+            let handles = type(of: provider).handles
+            provider.onResults = { [weak self] results in
+                self?.onModeResults?(results, handles)
+            }
+        }
+    }
+
     /// 파일 검색(비동기) 결과 콜백
     var onFileResults: (([SearchResult]) -> Void)? {
         get { fileProvider.onResults }
         set { fileProvider.onResults = newValue }
     }
 
-    /// UI 요소 검색(비동기) 결과 콜백 — 전용 모드라 기존 결과를 통째로 교체
-    var onElementResults: (([SearchResult]) -> Void)? {
-        get { elementProvider.onResults }
-        set { elementProvider.onResults = newValue }
-    }
-
-    /// 메뉴 항목 검색(비동기) 결과 콜백 — 전용 모드라 기존 결과를 통째로 교체
-    var onMenuResults: (([SearchResult]) -> Void)? {
-        get { menuProvider.onResults }
-        set { menuProvider.onResults = newValue }
-    }
-
-    /// 브라우저 탭 검색(비동기) 결과 콜백 — 전용 모드라 기존 결과를 통째로 교체
-    var onTabResults: (([SearchResult]) -> Void)? {
-        get { tabProvider.onResults }
-        set { tabProvider.onResults = newValue }
-    }
-
-    /// 창 전환기(비동기) 결과 콜백 — 전용 모드라 기존 결과를 통째로 교체
-    var onWindowResults: (([SearchResult]) -> Void)? {
-        get { windowSwitcherProvider.onResults }
-        set { windowSwitcherProvider.onResults = newValue }
-    }
-
-    /// eden 세션 검색(비동기) 결과 콜백 — 전용 모드라 기존 결과를 통째로 교체
-    var onEdenResults: (([SearchResult]) -> Void)? {
-        get { edenProvider.onResults }
-        set { edenProvider.onResults = newValue }
-    }
+    /// 전용 모드(비동기) 결과 콜백 — 기존 결과를 통째로 교체한다.
+    /// 두 번째 인자는 결과를 낸 모드의 쿼리 판별 — 받는 쪽은 현재 쿼리가 아직 그 모드일 때만 반영한다.
+    var onModeResults: ((_ results: [SearchResult], _ handles: (String) -> Bool) -> Void)?
 
     /// 동기 프로바이더 결과 (즉시 표시)
     func syncResults(for query: String) -> [SearchResult] {
@@ -79,38 +63,10 @@ final class SearchEngine {
             return emojiProvider.results(for: trimmed)
         }
 
-        // UI 요소 모드(";")도 전용 — 결과는 onElementResults 콜백으로
-        if UIElementProvider.isElementQuery(trimmed) {
+        // UI 요소·메뉴 항목·탭·창 전환기·eden 모드도 전용 — 결과는 onModeResults 콜백으로
+        if let mode = modeProviders.first(where: { type(of: $0).handles(trimmed) }) {
             fileProvider.search("")
-            elementProvider.search(trimmed)
-            return []
-        }
-
-        // 메뉴 항목 모드(">")도 전용 — 결과는 onMenuResults 콜백으로
-        if MenuItemProvider.isMenuQuery(trimmed) {
-            fileProvider.search("")
-            menuProvider.search(trimmed)
-            return []
-        }
-
-        // 브라우저 탭 모드("탭"/"tab")도 전용 — 결과는 onTabResults 콜백으로
-        if TabProvider.isTabQuery(trimmed) {
-            fileProvider.search("")
-            tabProvider.search(trimmed)
-            return []
-        }
-
-        // 창 전환기("창전환"/"win")도 전용 — 결과는 onWindowResults 콜백으로
-        if WindowSwitcherProvider.isSwitcherQuery(trimmed) {
-            fileProvider.search("")
-            windowSwitcherProvider.search(trimmed)
-            return []
-        }
-
-        // eden 세션 모드("eden")도 전용 — 결과는 onEdenResults 콜백으로
-        if EdenProvider.isEdenQuery(trimmed) {
-            fileProvider.search("")
-            edenProvider.search(trimmed)
+            mode.search(trimmed)
             return []
         }
 

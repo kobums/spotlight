@@ -29,7 +29,7 @@ final class NowPlayingService {
 
     /// 메뉴의 "위젯에 재생 정보 표시". 켜져 있는 것이 기본이다.
     var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        UserDefaults.standard.bool(forKey: Self.enabledKey, default: true)
     }
 
     /// 재생 상태를 따라가는 중인지 (켜져 있고 위젯이 놓여 있다).

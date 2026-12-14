@@ -50,9 +50,10 @@
    `SearchProvider` 프로토콜은 `results(for:) -> [SearchResult]` 하나 — 새 기능은 배열에 한 줄 추가.
    북마크·계산(환율)·시스템 설정·모니터 제어·입력 소스 명령이 모두 이 배열의 원소
 3. **frecency 부스트** → 점수순 정렬 → 웹 폴백을 맨 뒤에 부착
-4. **비동기 채널** — 파일 검색(NSMetadataQuery)과 AX 수집(UI 요소·메뉴 항목)은 콜백으로 나중에 도착:
+4. **비동기 채널** — 파일 검색(NSMetadataQuery)과 전용 모드 수집(UI 요소·메뉴 항목·브라우저 탭·창 전환·eden)은 콜백으로 나중에 도착:
    - 파일: `merge(fileResults:into:)`로 기존 결과에 병합 (웹 폴백은 항상 마지막 유지)
-   - 요소·메뉴: 전용 모드라 결과를 통째로 교체
+   - 전용 모드: `ModeProvider` 프로토콜 — 전용 모드라 결과를 통째로 교체(`onModeResults`).
+     백그라운드 수집·짧은 캐시·수집 중 마지막 쿼리만 처리하는 뼈대는 `CollectionCache` 하나를 함께 쓴다
 
 ### 랭킹
 
@@ -118,6 +119,7 @@ SwiftUI 오버레이는 좌상단 원점이라 CG 좌표에서 화면 원점만 
 ### 오버레이 패턴 (힌트/스크롤 HUD/그리드 공통)
 
 - `.nonactivatingPanel` + `canBecomeKey` NSPanel을 `.screenSaver` 레벨로 띄우고 `makeKeyAndOrderFront`
+  (패널 설정은 `OverlayPanel` — 키를 받지 않는 모니터 HUD·입력 소스 배지도 같은 패널을 `TransientOverlay`로 잠깐 띄운다)
 - `ignoresMouseEvents = true` — 클릭은 통과, 키 입력만 받는다
 - `NSEvent.addLocalMonitorForEvents(.keyDown)`으로 키를 처리하고 `nil` 반환으로 삼킨다
 - `windowDidResignKey` → 자동 취소 (다른 곳 클릭하면 모드 종료)

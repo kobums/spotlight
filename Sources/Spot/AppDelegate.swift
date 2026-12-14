@@ -23,29 +23,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let menu = NSMenu()
         menu.delegate = self
-        let showItem = NSMenuItem(title: "Spot 열기 (⌥Space)", action: #selector(togglePanel), keyEquivalent: "")
-        showItem.target = self
-        menu.addItem(showItem)
-        let hintItem = NSMenuItem(title: "힌트 모드 (⌃Space)", action: #selector(toggleHintMode), keyEquivalent: "")
-        hintItem.target = self
-        menu.addItem(hintItem)
-        awakeMenuItem = NSMenuItem(title: "깨어있기 시작", action: #selector(toggleAwake), keyEquivalent: "")
-        awakeMenuItem.target = self
-        menu.addItem(awakeMenuItem)
-        keyRemapMenuItem = NSMenuItem(title: "키 리맵 (우측⌘ 한/영 · Caps→⌃)", action: #selector(toggleKeyRemap), keyEquivalent: "")
-        keyRemapMenuItem.target = self
-        menu.addItem(keyRemapMenuItem)
-        mediaKeyMenuItem = NSMenuItem(title: "모니터 밝기·볼륨 키", action: #selector(toggleMediaKeys), keyEquivalent: "")
-        mediaKeyMenuItem.target = self
-        menu.addItem(mediaKeyMenuItem)
+        addItem(to: menu, "Spot 열기 (⌥Space)", #selector(togglePanel))
+        addItem(to: menu, "힌트 모드 (⌃Space)", #selector(toggleHintMode))
+        awakeMenuItem = addItem(to: menu, "깨어있기 시작", #selector(toggleAwake))
+        keyRemapMenuItem = addItem(to: menu, "키 리맵 (우측⌘ 한/영 · Caps→⌃)", #selector(toggleKeyRemap))
+        mediaKeyMenuItem = addItem(to: menu, "모니터 밝기·볼륨 키", #selector(toggleMediaKeys))
         menu.addItem(nowPlayingMenuSection.menuItem)
         menu.addItem(.separator())
-        let settingsItem = NSMenuItem(title: "설정…", action: #selector(openSettings), keyEquivalent: ",")
-        settingsItem.target = self
-        menu.addItem(settingsItem)
-        loginMenuItem = NSMenuItem(title: "로그인 시 자동 실행", action: #selector(toggleLoginItem), keyEquivalent: "")
-        loginMenuItem.target = self
-        menu.addItem(loginMenuItem)
+        addItem(to: menu, "설정…", #selector(openSettings), key: ",")
+        loginMenuItem = addItem(to: menu, "로그인 시 자동 실행", #selector(toggleLoginItem))
         menu.addItem(.separator())
         let quitItem = NSMenuItem(title: "종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(quitItem)
@@ -84,6 +70,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         TimerManager.shared.onTick = { [weak self] in
             self?.updateStatusTitle()
         }
+    }
+
+    /// 이 객체가 처리하는 메뉴 항목을 만들어 붙인다
+    @discardableResult
+    private func addItem(to menu: NSMenu, _ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        item.target = self
+        menu.addItem(item)
+        return item
     }
 
     /// 위젯을 누르면 `spot://now-playing`으로 불린다

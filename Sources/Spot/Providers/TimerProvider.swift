@@ -41,7 +41,7 @@ final class TimerProvider: SearchProvider {
     }
 
     private func timerResult(_ args: [String], score: Double) -> SearchResult? {
-        guard let (duration, label) = Self.split(args, parse: { AwakeProvider.parseDuration($0) }) else { return nil }
+        guard let (duration, label) = Self.split(args, parse: TimeParser.duration) else { return nil }
         let end = TimerManager.clockFormatter.string(from: Date().addingTimeInterval(duration))
         return SearchResult(
             id: "timer:new", kind: .systemAction,
@@ -52,7 +52,7 @@ final class TimerProvider: SearchProvider {
     }
 
     private func alarmResult(_ args: [String], score: Double) -> SearchResult? {
-        guard let (minute, label) = Self.split(args, parse: { AwakeProvider.parseClockTime($0) }) else { return nil }
+        guard let (minute, label) = Self.split(args, parse: TimeParser.clockTime) else { return nil }
         let date = TimerManager.nextOccurrence(ofMinute: minute)
         let day = Calendar.current.isDateInToday(date) ? "오늘" : "내일"
         return SearchResult(

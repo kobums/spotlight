@@ -49,7 +49,7 @@ final class MediaKeyManager {
     private var permissionPoll: Timer?
 
     var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+        UserDefaults.standard.bool(forKey: enabledKey, default: true)
     }
 
     /// 탭이 실제로 살아 있는지 (권한 없으면 false)
@@ -199,6 +199,6 @@ final class MediaKeyManager {
     private static func displayUnderCursor() -> CGDirectDisplayID? {
         let location = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main
-        return screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        return screen?.displayID
     }
 }

@@ -42,13 +42,7 @@ final class ClipboardStore {
     /// Spot 자신이 클립보드에 쓸 때 히스토리 중복 저장 방지
     private var ignoreNextChange = false
 
-    private let imagesDir: URL = {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
-        let dir = base.appendingPathComponent("Spot/clipboard-images", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
-    }()
+    private let imagesDir = AppSupport.directory("clipboard-images")
 
     private init() {
         lastChangeCount = NSPasteboard.general.changeCount

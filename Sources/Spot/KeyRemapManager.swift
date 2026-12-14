@@ -53,7 +53,7 @@ final class KeyRemapManager {
     private var reapplyWork: DispatchWorkItem?
 
     var isEnabled: Bool {
-        UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true
+        UserDefaults.standard.bool(forKey: enabledKey, default: true)
     }
 
     /// 앱 시작 시 호출 — 활성이면 적용하고, 키보드 연결·잠자기 해제 감시 시작
@@ -101,13 +101,7 @@ final class KeyRemapManager {
         }
         arguments += ["--set", "{\"UserKeyMapping\":[\(mappings.joined(separator: ","))]}"]
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hidutil")
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try? process.run()
-        process.waitUntilExit()
+        ProcessRunner.run("/usr/bin/hidutil", arguments, captureOutput: false)
     }
 
     /// 연결된 외장(비 Apple) 키보드의 VendorID/ProductID 목록

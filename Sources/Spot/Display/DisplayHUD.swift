@@ -10,53 +10,19 @@ final class DisplayHUD {
     private static let size = NSSize(width: 200, height: 200)
     private static let duration = 1.2
 
-    private var panel: NSPanel?
-    private var hideWork: DispatchWorkItem?
+    private let overlay = TransientOverlay(collectionBehavior: [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary])
 
     func show(_ feedback: DisplayControlManager.Feedback) {
-        let screen = Self.screen(for: feedback.displayID) ?? NSScreen.main
+        let screen = feedback.displayID.flatMap(NSScreen.withDisplayID) ?? NSScreen.main
         guard let screen else { return }
 
         // 조절 대상 화면 하단 중앙 — macOS 기본 HUD와 같은 자리
         let origin = NSPoint(
             x: screen.frame.midX - Self.size.width / 2,
             y: screen.frame.minY + 140)
-        let frame = NSRect(origin: origin, size: Self.size)
-
-        let panel = self.panel ?? makePanel(frame: frame)
-        panel.contentView = NSHostingView(rootView: HUDView(feedback: feedback))
-        panel.setFrame(frame, display: true)
-        panel.orderFrontRegardless()
-        self.panel = panel
-
-        hideWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in self?.panel?.orderOut(nil) }
-        hideWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.duration, execute: work)
-    }
-
-    private func makePanel(frame: NSRect) -> NSPanel {
-        let panel = NSPanel(
-            contentRect: frame,
-            styleMask: [.borderless, .nonactivatingPanel],
-            backing: .buffered,
-            defer: false
-        )
-        panel.level = .screenSaver
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.hasShadow = false
-        panel.ignoresMouseEvents = true
-        panel.hidesOnDeactivate = false
-        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-        return panel
-    }
-
-    private static func screen(for displayID: CGDirectDisplayID?) -> NSScreen? {
-        guard let displayID else { return nil }
-        return NSScreen.screens.first {
-            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == displayID
-        }
+        overlay.show(NSHostingView(rootView: HUDView(feedback: feedback)),
+                     frame: NSRect(origin: origin, size: Self.size),
+                     duration: Self.duration)
     }
 }
 

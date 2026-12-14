@@ -99,17 +99,14 @@ final class SystemActionProvider: SearchProvider {
         guard !query.isEmpty else { return [] }
         var out: [SearchResult] = []
         for action in actions {
-            let scores = ([action.title] + action.keywords).compactMap {
-                FuzzyMatch.score(needle: query, haystack: $0)
-            }
-            guard let best = scores.max() else { continue }
+            guard let score = CommandKeywords.score(query, keywords: [action.title] + action.keywords) else { continue }
             out.append(SearchResult(
                 id: action.id,
                 kind: .systemAction,
                 title: action.title,
                 subtitle: action.subtitle,
                 symbolName: action.symbol,
-                score: (best.isInfinite ? Score.actionExact : best) + Score.actionBonus,
+                score: score,
                 action: { _ in action.run() }
             ))
         }
@@ -117,10 +114,7 @@ final class SystemActionProvider: SearchProvider {
     }
 
     private static func shell(_ path: String, _ args: [String]) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = args
-        try? process.run()
+        ProcessRunner.launch(path, args)
     }
 
     private static func osascript(_ script: String) {

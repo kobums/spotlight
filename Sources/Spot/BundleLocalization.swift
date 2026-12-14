@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// 번들의 현지화된 표시 이름 읽기 — AppProvider(앱)와 SystemSettingsProvider(설정 패널) 공용.
 ///
@@ -38,5 +38,12 @@ enum BundleLocalization {
             }
         }
         return names
+    }
+}
+
+extension NSWorkspace {
+    /// 번들 ID로 찾은 앱의 아이콘 (설치돼 있지 않으면 nil)
+    func appIcon(bundleID: String) -> NSImage? {
+        urlForApplication(withBundleIdentifier: bundleID).map { icon(forFile: $0.path) }
     }
 }
