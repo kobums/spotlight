@@ -15,3 +15,34 @@ enum ScreenCoords {
         NSRect(x: rect.minX, y: primaryScreenHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 }
+
+extension NSRect {
+    /// 다른 사각형과 겹치는 넓이 (안 겹치면 0)
+    func overlapArea(with other: NSRect) -> CGFloat {
+        let rect = intersection(other)
+        return rect.isNull || rect.isEmpty ? 0 : rect.width * rect.height
+    }
+}
+
+extension NSScreen {
+    /// 이 화면의 디스플레이 ID
+    var displayID: CGDirectDisplayID? {
+        deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+    }
+
+    static func withDisplayID(_ id: CGDirectDisplayID) -> NSScreen? {
+        screens.first { $0.displayID == id }
+    }
+
+    /// 마우스 포인터가 있는 화면 (못 찾으면 주 화면)
+    static var underMouse: NSScreen? {
+        let mouse = NSEvent.mouseLocation
+        return screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? main
+    }
+
+    /// CG 좌표 사각형(창 프레임 등)과 가장 많이 겹치는 화면
+    static func largestOverlap(withCG rect: CGRect) -> NSScreen? {
+        let nsRect = ScreenCoords.cgToNS(rect)
+        return screens.max { $0.frame.overlapArea(with: nsRect) < $1.frame.overlapArea(with: nsRect) }
+    }
+}

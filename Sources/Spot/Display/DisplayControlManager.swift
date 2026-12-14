@@ -497,8 +497,6 @@ final class DisplayControlManager {
     }
 
     private static func displayName(_ display: CGDirectDisplayID) -> String? {
-        NSScreen.screens.first {
-            ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == display
-        }?.localizedName
+        NSScreen.withDisplayID(display)?.localizedName
     }
 }

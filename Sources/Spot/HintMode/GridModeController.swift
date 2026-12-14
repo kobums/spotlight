@@ -21,9 +21,7 @@ final class GridModeController: ModeOverlayController {
     ]
 
     func show() {
-        let mouse = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
-        guard let screen else { return }
+        guard let screen = NSScreen.underMouse else { return }
         screenOriginCG = ScreenCoords.nsToCG(screen.frame).origin
 
         let model = GridModel()
@@ -120,7 +118,7 @@ private struct GridOverlayView: View {
                                 .padding(.vertical, 2)
                                 .background(
                                     RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                        .fill(Color(red: 1.0, green: 0.87, blue: 0.4))
+                                        .fill(Color.hintYellow)
                                 )
                                 .position(
                                     x: r.minX + (CGFloat(col) + 0.5) * w,

@@ -60,7 +60,7 @@ enum HintTargetCollector {
         }
         guard !result.targets.isEmpty else { return nil }
 
-        let screen = result.primaryWindowFrame.flatMap(screen(for:)) ?? NSScreen.main
+        let screen = result.primaryWindowFrame.flatMap(NSScreen.largestOverlap(withCG:)) ?? NSScreen.main
         guard let screen else { return nil }
         let screenCG = ScreenCoords.nsToCG(screen.frame)
         let onScreen = result.targets.filter { screenCG.intersects($0.frame) }
@@ -163,16 +163,5 @@ enum HintTargetCollector {
     private static func enableChromiumAccessibility(_ appElement: AXUIElement) {
         AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         AXUIElementSetAttributeValue(appElement, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
-    }
-
-    private static func screen(for cgRect: CGRect) -> NSScreen? {
-        let nsRect = ScreenCoords.cgToNS(cgRect)
-        return NSScreen.screens.max { a, b in
-            area(a.frame.intersection(nsRect)) < area(b.frame.intersection(nsRect))
-        }
-    }
-
-    private static func area(_ rect: NSRect) -> CGFloat {
-        rect.isNull || rect.isEmpty ? 0 : rect.width * rect.height
     }
 }

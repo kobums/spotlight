@@ -148,7 +148,7 @@ final class WindowManager {
             guard screens.count > 1 else { return current }
             let nsCurrent = ScreenCoords.cgToNS(current)
             let index = screens.indices.max { a, b in
-                intersectionArea(screens[a].frame, nsCurrent) < intersectionArea(screens[b].frame, nsCurrent)
+                screens[a].frame.overlapArea(with: nsCurrent) < screens[b].frame.overlapArea(with: nsCurrent)
             } ?? 0
             let offset = action == .nextDisplay ? 1 : screens.count - 1
             let targetVisible = ScreenCoords.nsToCG(screens[(index + offset) % screens.count].visibleFrame)
@@ -170,17 +170,8 @@ final class WindowManager {
 
     /// 창과 교집합이 가장 큰 화면의 가용 영역(메뉴바·Dock 제외)을 CG 좌표로
     private func visibleFrameCG(around windowFrame: CGRect) -> CGRect? {
-        let nsRect = ScreenCoords.cgToNS(windowFrame)
-        let screen = NSScreen.screens.max { a, b in
-            intersectionArea(a.frame, nsRect) < intersectionArea(b.frame, nsRect)
-        } ?? NSScreen.main
-        guard let screen else { return nil }
+        guard let screen = NSScreen.largestOverlap(withCG: windowFrame) ?? NSScreen.main else { return nil }
         return ScreenCoords.nsToCG(screen.visibleFrame)
-    }
-
-    private func intersectionArea(_ a: NSRect, _ b: NSRect) -> CGFloat {
-        let rect = a.intersection(b)
-        return rect.isNull || rect.isEmpty ? 0 : rect.width * rect.height
     }
 
     // MARK: - AX 적용

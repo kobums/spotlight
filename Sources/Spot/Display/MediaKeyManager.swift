@@ -199,6 +199,6 @@ final class MediaKeyManager {
     private static func displayUnderCursor() -> CGDirectDisplayID? {
         let location = NSEvent.mouseLocation
         let screen = NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main
-        return screen?.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+        return screen?.displayID
     }
 }

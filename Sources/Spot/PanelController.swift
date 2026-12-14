@@ -114,10 +114,7 @@ final class PanelController: NSObject, NSWindowDelegate {
 
     private func positionPanel() {
         // 시스템 Spotlight처럼 마우스가 있는(활성) 화면에 표시
-        let mouseLocation = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { NSMouseInRect(mouseLocation, $0.frame, false) }
-            ?? NSScreen.main
-        guard let screen else { return }
+        guard let screen = NSScreen.underMouse else { return }
         let frame = screen.visibleFrame
         let x = frame.midX - panelWidth / 2
         // 패널 상단이 화면 위에서 1/4 지점 (시스템 Spotlight 위치)
