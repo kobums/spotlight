@@ -114,10 +114,7 @@ final class SystemActionProvider: SearchProvider {
     }
 
     private static func shell(_ path: String, _ args: [String]) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: path)
-        process.arguments = args
-        try? process.run()
+        ProcessRunner.launch(path, args)
     }
 
     private static func osascript(_ script: String) {

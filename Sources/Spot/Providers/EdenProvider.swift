@@ -310,24 +310,10 @@ final class EdenProvider: ModeProvider {
     /// 성공(종료 코드 0)하면 stdout(captureOutput이 false면 빈 문자열), 실패·시간 초과면 nil.
     /// focus·send는 출력을 받지 않는다 — 자식(GUI 실행용 open 등)이 파이프를 물고 있으면
     /// EOF가 오지 않아 읽기가 끝나지 않을 수 있어서다.
+    /// focus는 GUI가 없으면 띄우고 최대 5초 기다리므로 시간 한도를 넉넉히 둔다.
     private static func run(_ binary: URL, _ arguments: [String], captureOutput: Bool = true) -> String? {
-        let process = Process()
-        process.executableURL = binary
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = captureOutput ? pipe : FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch { return nil }
-        let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        // focus는 GUI가 없으면 띄우고 최대 5초 기다린다
-        DispatchQueue.global().asyncAfter(deadline: .now() + (arguments.first == "focus" ? 7 : 3), execute: timeout)
-        let data = captureOutput ? pipe.fileHandleForReading.readDataToEndOfFile() : Data()
-        process.waitUntilExit()
-        timeout.cancel()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)
+        ProcessRunner.run(binary, arguments, captureOutput: captureOutput,
+                          timeout: arguments.first == "focus" ? 7 : 3)
     }
 
     private static let appIcon: NSImage? = {

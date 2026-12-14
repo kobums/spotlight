@@ -92,7 +92,7 @@ final class TabProvider: ModeProvider {
                 kind: .browserTab,
                 title: tab.title.isEmpty ? tab.url : tab.title,
                 subtitle: "\(tab.browser.name) — \(URL(string: tab.url)?.host ?? tab.url)",
-                icon: Self.appIcon(bundleID: tab.browser.bundleID),
+                icon: NSWorkspace.shared.appIcon(bundleID: tab.browser.bundleID),
                 symbolName: "macwindow",
                 score: -Double(index), // 전용 모드라 내부 순서만 유지
                 action: { _ in Self.activate(tab) }
@@ -158,27 +158,9 @@ final class TabProvider: ModeProvider {
         !NSRunningApplication.runningApplications(withBundleIdentifier: browser.bundleID).isEmpty
     }
 
-    private static func appIcon(bundleID: String) -> NSImage? {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-            return nil
-        }
-        return NSWorkspace.shared.icon(forFile: url.path)
-    }
-
     /// osascript -l JavaScript 실행 결과 (stdout, 실패 시 nil)
     private static func runJXA(_ script: String) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-        process.arguments = ["-l", "JavaScript", "-e", script]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = Pipe()
-        do {
-            try process.run()
-        } catch { return nil }
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        ProcessRunner.run("/usr/bin/osascript", ["-l", "JavaScript", "-e", script])?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

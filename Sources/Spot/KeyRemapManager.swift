@@ -101,13 +101,7 @@ final class KeyRemapManager {
         }
         arguments += ["--set", "{\"UserKeyMapping\":[\(mappings.joined(separator: ","))]}"]
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/hidutil")
-        process.arguments = arguments
-        process.standardOutput = FileHandle.nullDevice
-        process.standardError = FileHandle.nullDevice
-        try? process.run()
-        process.waitUntilExit()
+        ProcessRunner.run("/usr/bin/hidutil", arguments, captureOutput: false)
     }
 
     /// 연결된 외장(비 Apple) 키보드의 VendorID/ProductID 목록

@@ -149,25 +149,8 @@ final class ShortcutsProvider: SearchProvider {
 
     /// shortcuts CLI 실행 — 성공하면 stdout, 실패하면 nil
     private static func runCLI(_ arguments: [String]) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: cli)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-        } catch { return nil }
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else { return nil }
-        return String(data: data, encoding: .utf8)
+        ProcessRunner.run(cli, arguments)
     }
 
-    private static let appIcon: NSImage? = {
-        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.shortcuts") else {
-            return nil
-        }
-        return NSWorkspace.shared.icon(forFile: url.path)
-    }()
+    private static let appIcon = NSWorkspace.shared.appIcon(bundleID: "com.apple.shortcuts")
 }

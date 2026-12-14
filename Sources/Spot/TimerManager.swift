@@ -165,10 +165,7 @@ final class TimerManager: NSObject, UNUserNotificationCenterDelegate {
         guard canUseNotificationCenter else {
             // 개발 실행용 폴백 — osascript 알림 (Script Editor 이름으로 뜬다)
             let script = "display notification \(Self.appleScriptString(body)) with title \(Self.appleScriptString(title))"
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
-            process.arguments = ["-e", script]
-            try? process.run()
+            ProcessRunner.launch("/usr/bin/osascript", ["-e", script])
             return
         }
         let content = UNMutableNotificationContent()
