@@ -23,9 +23,7 @@ final class SnippetProvider: SearchProvider {
 
         // 전역 검색 — 키워드 직접 매칭
         return SnippetStore.shared.snippets.compactMap { snippet in
-            guard let score = FuzzyMatch.score(needle: query, haystack: snippet.keyword) else { return nil }
-            return result(for: snippet,
-                          score: (score.isInfinite ? Score.actionExact : score) + Score.actionBonus)
+            CommandKeywords.score(query, keywords: [snippet.keyword]).map { result(for: snippet, score: $0) }
         }
     }
 
