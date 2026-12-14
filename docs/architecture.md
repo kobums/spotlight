@@ -119,6 +119,7 @@ SwiftUI 오버레이는 좌상단 원점이라 CG 좌표에서 화면 원점만 
 ### 오버레이 패턴 (힌트/스크롤 HUD/그리드 공통)
 
 - `.nonactivatingPanel` + `canBecomeKey` NSPanel을 `.screenSaver` 레벨로 띄우고 `makeKeyAndOrderFront`
+  (패널 설정은 `OverlayPanel` — 키를 받지 않는 모니터 HUD·입력 소스 배지도 같은 패널을 `TransientOverlay`로 잠깐 띄운다)
 - `ignoresMouseEvents = true` — 클릭은 통과, 키 입력만 받는다
 - `NSEvent.addLocalMonitorForEvents(.keyDown)`으로 키를 처리하고 `nil` 반환으로 삼킨다
 - `windowDidResignKey` → 자동 취소 (다른 곳 클릭하면 모드 종료)
