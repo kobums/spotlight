@@ -4,14 +4,13 @@ import AppKit
 /// 실행 중인 브라우저(Chrome·Whale·Edge·Brave·Safari)의 탭을 osascript(JXA)로
 /// 수집하고, Enter로 해당 탭을 활성화한다. 첫 사용 시 브라우저별 자동화(Automation)
 /// 권한 프롬프트가 뜬다. 수집이 느릴 수 있어 비동기 + 캐시(5초).
-final class TabProvider {
-    static func isTabQuery(_ query: String) -> Bool {
+final class TabProvider: ModeProvider {
+    static func handles(_ query: String) -> Bool {
         let q = query.lowercased()
         return ["탭", "tab", "tabs"].contains(q)
             || q.hasPrefix("탭 ") || q.hasPrefix("tab ") || q.hasPrefix("tabs ")
     }
 
-    /// 수집이 비동기라 결과는 항상 콜백으로 전달 (메인 스레드)
     var onResults: (([SearchResult]) -> Void)?
 
     private struct Browser {
@@ -36,53 +35,30 @@ final class TabProvider {
         let url: String
     }
 
-    private var cached: [Tab] = []
-    private var cachedAt = Date.distantPast
-    private let cacheLifetime: TimeInterval = 5
-    private var isCollecting = false
-    private var pendingTerm: String?
+    private let cache = CollectionCache<Tab, String>(lifetime: 5, qos: .userInitiated)
 
     func search(_ query: String) {
-        guard Self.isTabQuery(query) else { return }
+        guard Self.handles(query) else { return }
         let term = query.split(separator: " ", maxSplits: 1)
             .dropFirst().first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
 
-        if Date().timeIntervalSince(cachedAt) < cacheLifetime {
+        if cache.isFresh() {
             deliver(results(matching: term))
             return
         }
 
-        pendingTerm = term
-        guard !isCollecting else { return }
-        isCollecting = true
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let tabs = Self.collect()
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.isCollecting = false
-                self.cached = tabs
-                self.cachedAt = Date()
-                if let pending = self.pendingTerm {
-                    self.pendingTerm = nil
-                    self.onResults?(self.results(matching: pending))
-                }
-            }
-        }
-    }
-
-    /// 항상 다음 런루프에 전달 — syncResults 반환값이 콜백 결과를 덮어쓰지 않게
-    private func deliver(_ results: [SearchResult]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.onResults?(results)
+        cache.refresh(for: term, collect: Self.collect) { [weak self] pending in
+            guard let self else { return }
+            self.onResults?(self.results(matching: pending))
         }
     }
 
     private func results(matching term: String) -> [SearchResult] {
         let matched: [Tab]
         if term.isEmpty {
-            matched = Array(cached.prefix(30))
+            matched = Array(cache.items.prefix(30))
         } else {
-            matched = cached
+            matched = cache.items
                 .compactMap { tab -> (Tab, Double)? in
                     let host = URL(string: tab.url)?.host ?? ""
                     let scores = [

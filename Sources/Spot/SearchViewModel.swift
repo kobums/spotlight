@@ -11,29 +11,9 @@ final class SearchViewModel: ObservableObject {
     var onDismiss: (() -> Void)?
 
     init() {
-        engine.onElementResults = { [weak self] elementResults in
-            guard let self, UIElementProvider.isElementQuery(self.query) else { return }
-            self.results = elementResults
-            self.selectedIndex = 0
-        }
-        engine.onMenuResults = { [weak self] menuResults in
-            guard let self, MenuItemProvider.isMenuQuery(self.query) else { return }
-            self.results = menuResults
-            self.selectedIndex = 0
-        }
-        engine.onTabResults = { [weak self] tabResults in
-            guard let self, TabProvider.isTabQuery(self.query) else { return }
-            self.results = tabResults
-            self.selectedIndex = 0
-        }
-        engine.onWindowResults = { [weak self] windowResults in
-            guard let self, WindowSwitcherProvider.isSwitcherQuery(self.query) else { return }
-            self.results = windowResults
-            self.selectedIndex = 0
-        }
-        engine.onEdenResults = { [weak self] edenResults in
-            guard let self, EdenProvider.isEdenQuery(self.query) else { return }
-            self.results = edenResults
+        engine.onModeResults = { [weak self] modeResults, handles in
+            guard let self, handles(self.query) else { return }
+            self.results = modeResults
             self.selectedIndex = 0
         }
         engine.onFileResults = { [weak self] fileResults in

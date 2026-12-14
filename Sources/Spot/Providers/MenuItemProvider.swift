@@ -3,12 +3,11 @@ import ApplicationServices
 
 /// ">" 접두사로 진입하는 최전면 앱 메뉴 항목 검색 (Paletro 방식).
 /// 메뉴바를 AX로 스캔·캐시하고, 항목 이름을 fuzzy 매칭해 Enter로 실행한다.
-final class MenuItemProvider {
-    static func isMenuQuery(_ query: String) -> Bool {
+final class MenuItemProvider: ModeProvider {
+    static func handles(_ query: String) -> Bool {
         query.hasPrefix(">")
     }
 
-    /// 수집이 비동기라 결과는 항상 콜백으로 전달 (메인 스레드)
     var onResults: (([SearchResult]) -> Void)?
 
     private struct Item {
@@ -18,16 +17,11 @@ final class MenuItemProvider {
         let shortcut: String  // "⇧⌘S" 또는 ""
     }
 
-    private var cached: [Item] = []
-    private var cachedPid: pid_t = -1
-    private var cachedAt = Date.distantPast
-    private let cacheLifetime: TimeInterval = 10
-    private var isCollecting = false
-    private var pendingTerm: String?
+    private let cache = CollectionCache<Item, String>(lifetime: 10)
     private var appBundleID = ""
 
     func search(_ query: String) {
-        guard Self.isMenuQuery(query) else { return }
+        guard Self.handles(query) else { return }
         guard AccessibilityPermission.ensureTrusted() else {
             deliver([])
             return
@@ -36,44 +30,24 @@ final class MenuItemProvider {
         let app = HintTargetCollector.frontmostApp()
         let pid = app?.processIdentifier ?? -1
 
-        if pid == cachedPid, Date().timeIntervalSince(cachedAt) < cacheLifetime {
+        if cache.isFresh(key: pid) {
             deliver(results(matching: term))
             return
         }
 
         appBundleID = app?.bundleIdentifier ?? ""
-        pendingTerm = term
-        guard !isCollecting else { return }
-        isCollecting = true
-        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-            let items = Self.collect(pid: pid)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.isCollecting = false
-                self.cached = items
-                self.cachedPid = pid
-                self.cachedAt = Date()
-                if let pending = self.pendingTerm {
-                    self.pendingTerm = nil
-                    self.onResults?(self.results(matching: pending))
-                }
-            }
-        }
-    }
-
-    /// 항상 다음 런루프에 전달 — syncResults 반환값이 콜백 결과를 덮어쓰지 않게
-    private func deliver(_ results: [SearchResult]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.onResults?(results)
+        cache.refresh(for: term, key: pid, collect: { Self.collect(pid: pid) }) { [weak self] pending in
+            guard let self else { return }
+            self.onResults?(self.results(matching: pending))
         }
     }
 
     private func results(matching term: String) -> [SearchResult] {
         let matched: [Item]
         if term.isEmpty {
-            matched = Array(cached.prefix(30))
+            matched = Array(cache.items.prefix(30))
         } else {
-            matched = cached
+            matched = cache.items
                 .compactMap { item -> (Item, Double)? in
                     let scores = [
                         FuzzyMatch.score(needle: term, haystack: item.title),

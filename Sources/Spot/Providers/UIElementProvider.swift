@@ -2,23 +2,17 @@ import AppKit
 
 /// ";" 접두사로 진입하는 최전면 앱 UI 요소 검색 (Shortcat 방식).
 /// 접근성 트리를 비동기 수집·캐시하고, 요소 이름을 fuzzy 매칭해 Enter로 클릭한다.
-final class UIElementProvider {
-    static func isElementQuery(_ query: String) -> Bool {
+final class UIElementProvider: ModeProvider {
+    static func handles(_ query: String) -> Bool {
         query.hasPrefix(";")
     }
 
-    /// 수집이 비동기라 결과는 항상 콜백으로 전달 (메인 스레드)
     var onResults: (([SearchResult]) -> Void)?
 
-    private var cachedTargets: [HintTarget] = []
-    private var cachedPid: pid_t = -1
-    private var cachedAt = Date.distantPast
-    private let cacheLifetime: TimeInterval = 5
-    private var isCollecting = false
-    private var pendingTerm: String?
+    private let cache = CollectionCache<HintTarget, String>(lifetime: 5)
 
     func search(_ query: String) {
-        guard Self.isElementQuery(query) else { return }
+        guard Self.handles(query) else { return }
         guard AccessibilityPermission.ensureTrusted() else {
             deliver([])
             return
@@ -26,39 +20,21 @@ final class UIElementProvider {
         let term = String(query.dropFirst()).trimmingCharacters(in: .whitespaces)
         let pid = HintTargetCollector.frontmostApp()?.processIdentifier ?? -1
 
-        if pid == cachedPid, Date().timeIntervalSince(cachedAt) < cacheLifetime {
+        if cache.isFresh(key: pid) {
             deliver(results(matching: term))
             return
         }
 
-        pendingTerm = term
-        guard !isCollecting else { return }
-        isCollecting = true
-        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-            let collection = HintTargetCollector.collectFrontmost()
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.isCollecting = false
-                self.cachedTargets = collection?.targets ?? []
-                self.cachedPid = pid
-                self.cachedAt = Date()
-                if let pending = self.pendingTerm {
-                    self.pendingTerm = nil
-                    self.onResults?(self.results(matching: pending))
-                }
-            }
-        }
-    }
-
-    /// 항상 다음 런루프에 전달 — syncResults 반환값이 콜백 결과를 덮어쓰지 않게
-    private func deliver(_ results: [SearchResult]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.onResults?(results)
+        cache.refresh(for: term, key: pid, collect: {
+            HintTargetCollector.collectFrontmost()?.targets ?? []
+        }) { [weak self] pending in
+            guard let self else { return }
+            self.onResults?(self.results(matching: pending))
         }
     }
 
     private func results(matching term: String) -> [SearchResult] {
-        let named = cachedTargets.filter { !$0.name.isEmpty }
+        let named = cache.items.filter { !$0.name.isEmpty }
         let matched: [HintTarget]
         if term.isEmpty {
             matched = Array(named.prefix(30))

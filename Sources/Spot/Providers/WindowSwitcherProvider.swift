@@ -5,15 +5,14 @@ import ApplicationServices
 /// Enter로 그 창을 앞으로 가져온다. 최소화된 창도 포함(Enter로 복원).
 /// 실행 중인 앱마다 AX 창 목록을 읽어야 해서 비동기 + 캐시(3초).
 /// AX는 현재 Space의 창만 돌려주므로 다른 데스크톱의 창은 빠진다.
-final class WindowSwitcherProvider {
+final class WindowSwitcherProvider: ModeProvider {
     private static let keywords = ["창전환", "win"]
 
-    static func isSwitcherQuery(_ query: String) -> Bool {
+    static func handles(_ query: String) -> Bool {
         let q = query.lowercased()
         return keywords.contains { q == $0 || q.hasPrefix($0 + " ") }
     }
 
-    /// 수집이 비동기라 결과는 항상 콜백으로 전달 (메인 스레드)
     var onResults: (([SearchResult]) -> Void)?
 
     private struct WindowItem {
@@ -25,14 +24,10 @@ final class WindowSwitcherProvider {
         let index: Int           // 앱 z-order + 창 순서로 매긴 전체 순서
     }
 
-    private var cached: [WindowItem] = []
-    private var cachedAt = Date.distantPast
-    private let cacheLifetime: TimeInterval = 3
-    private var isCollecting = false
-    private var pendingTerm: String?
+    private let cache = CollectionCache<WindowItem, String>(lifetime: 3)
 
     func search(_ query: String) {
-        guard Self.isSwitcherQuery(query) else { return }
+        guard Self.handles(query) else { return }
         guard AccessibilityPermission.ensureTrusted() else {
             deliver([])
             return
@@ -40,43 +35,27 @@ final class WindowSwitcherProvider {
         let term = query.split(separator: " ", maxSplits: 1)
             .dropFirst().first.map { String($0).trimmingCharacters(in: .whitespaces) } ?? ""
 
-        if Date().timeIntervalSince(cachedAt) < cacheLifetime {
+        if cache.isFresh() {
             deliver(results(matching: term))
             return
         }
 
-        pendingTerm = term
-        guard !isCollecting else { return }
-        isCollecting = true
-        let apps = Self.candidateApps()
-        DispatchQueue.global(qos: .userInteractive).async { [weak self] in
-            let items = Self.collect(apps)
-            DispatchQueue.main.async {
-                guard let self else { return }
-                self.isCollecting = false
-                self.cached = items
-                self.cachedAt = Date()
-                if let pending = self.pendingTerm {
-                    self.pendingTerm = nil
-                    self.onResults?(self.results(matching: pending))
-                }
-            }
-        }
-    }
-
-    /// 항상 다음 런루프에 전달 — syncResults 반환값이 콜백 결과를 덮어쓰지 않게
-    private func deliver(_ results: [SearchResult]) {
-        DispatchQueue.main.async { [weak self] in
-            self?.onResults?(results)
+        // 앱 목록은 메인에서 고르고, 앱마다 창을 읽는 AX 호출만 백그라운드에서
+        cache.refresh(for: term, prepare: {
+            let apps = Self.candidateApps()
+            return { Self.collect(apps) }
+        }) { [weak self] pending in
+            guard let self else { return }
+            self.onResults?(self.results(matching: pending))
         }
     }
 
     private func results(matching term: String) -> [SearchResult] {
         let matched: [WindowItem]
         if term.isEmpty {
-            matched = cached
+            matched = cache.items
         } else {
-            matched = cached
+            matched = cache.items
                 .compactMap { item -> (WindowItem, Double)? in
                     // 창 제목·앱 이름 각각, 그리고 "앱 제목" 결합 문자열로 매칭 ("크롬 깃허브")
                     let haystacks = [item.title] + item.appNames + item.appNames.prefix(1).map { "\($0) \(item.title)" }
@@ -92,7 +71,7 @@ final class WindowSwitcherProvider {
         guard !matched.isEmpty else {
             return [SearchResult(
                 id: "win:none", kind: .window,
-                title: cached.isEmpty ? "열린 창 없음" : "일치하는 창 없음",
+                title: cache.items.isEmpty ? "열린 창 없음" : "일치하는 창 없음",
                 subtitle: "현재 데스크톱(Space)의 창만 검색 — 최소화된 창 포함",
                 symbolName: "macwindow.on.rectangle", score: 0, action: { _ in })]
         }
