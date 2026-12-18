@@ -283,7 +283,7 @@ final class DisplayProvider: SearchProvider {
         // 소리는 모니터로 나가는데 그 모니터가 DDC로 안 잡힌 상태 — "시스템"이라고 하면 틀린 안내다
         let unreachable = manager.volumeKeyUnreachableNames()
         if !unreachable.isEmpty {
-            return "⚠️ " + unreachable.joined(separator: ", ") + " — DDC 미응답이라 조절 불가 (밝기 진단에서 다시 검색)"
+            return "⚠️ " + unreachable.joined(separator: ", ") + " — DDC로 잡히지 않아 조절 불가 (원인은 밝기 진단 참고)"
         }
         return "시스템 (모니터 대상 아님)"
     }

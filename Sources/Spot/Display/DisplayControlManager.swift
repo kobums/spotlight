@@ -65,6 +65,9 @@ final class DisplayControlManager {
     var onUserBrightnessChange: (() -> Void)?
     /// 스캔으로 모니터 목록이 새로 잡혔을 때 (시작·연결·잠자기 해제 후 재스캔)
     var onMonitorsChanged: (() -> Void)?
+    /// 재프로브로 모니터가 감마에서 DDC로 승격됐을 때 — onMonitorsChanged 직전에 불린다.
+    /// 감마로 적용해 둔 스케줄 밝기는 승격과 함께 걷히므로 스케줄이 다시 적용해야 한다.
+    var onMonitorsPromoted: (() -> Void)?
 
     private let queue = DispatchQueue(label: "spot.display", qos: .userInitiated)
     private let gamma = GammaDimmer()
@@ -83,6 +86,27 @@ final class DisplayControlManager {
     private var retryWork: DispatchWorkItem?
     /// 볼륨 키가 계기가 된 마지막 재프로브 시각 (키 연타로 스캔이 쏟아지지 않게)
     private var lastKeyReprobe: Date?
+    /// 볼륨 키 재프로브 사이에 둘 최소 간격. 소득 없이 반복되면 두 배씩 늘린다 —
+    /// DDC를 아예 지원하지 않는 모니터(HDMI TV 등)가 출력 장치일 때 볼륨 키를 쓰는 내내
+    /// 스캔이 도는 것을 막는다. 일반 스캔이나 승격이 일어나면 처음 값으로 돌아간다.
+    private static let keyReprobeBaseInterval: TimeInterval = 10
+    private static let keyReprobeMaxInterval: TimeInterval = 300
+    private var keyReprobeInterval = keyReprobeBaseInterval
+
+    /// 스캔의 계기. full이 아니면 "나아졌을 때만 반영"한다.
+    private enum ScanKind {
+        case full        // 시작·재구성·사용자 요청 — 캐시를 통째로 새로 짠다
+        case retry       // 예약된 재프로브
+        case volumeKey   // 볼륨 키가 계기인 재프로브 — 예약된 재프로브 사슬은 건드리지 않는다
+
+        var label: String {
+            switch self {
+            case .full: return "스캔"
+            case .retry: return "재프로브"
+            case .volumeKey: return "재프로브(볼륨 키)"
+            }
+        }
+    }
 
     private init() {
         AudioOutputMonitor.shared.start()
@@ -109,11 +133,11 @@ final class DisplayControlManager {
         retryWork?.cancel()
         retryWork = nil
         retryAttempt = 0
-        scan(isRetry: false)
+        keyReprobeInterval = Self.keyReprobeBaseInterval
+        scan(.full)
     }
 
-    /// isRetry: 못 잡은 모니터를 다시 프로브하는 스캔 — 나아진 게 없으면 캐시를 건드리지 않는다.
-    private func scan(isRetry: Bool) {
+    private func scan(_ kind: ScanKind) {
         queue.async { [weak self] in
             guard let self else { return }
             let probes: [DDCProbe] = DDCService.externalDisplays().map { display in
@@ -128,7 +152,7 @@ final class DisplayControlManager {
                     muted: DDCService.read(display.avService, vcp: DDCService.VCP.mute)
                         .map { $0.current == DDCService.muteOn } ?? false)
             }
-            DispatchQueue.main.async { self.assemble(probes, isRetry: isRetry) }
+            DispatchQueue.main.async { self.assemble(probes, kind: kind) }
         }
     }
 
@@ -140,7 +164,7 @@ final class DisplayControlManager {
         guard retryAttempt < Self.retryDelays.count else { return }
         let delay = Self.retryDelays[retryAttempt]
         retryAttempt += 1
-        let work = DispatchWorkItem { [weak self] in self?.scan(isRetry: true) }
+        let work = DispatchWorkItem { [weak self] in self?.scan(.retry) }
         retryWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
@@ -159,7 +183,7 @@ final class DisplayControlManager {
     }
 
     /// DDC 프로브 결과 + 감마 폴백을 합쳐 캐시를 재구성 (메인 전용)
-    private func assemble(_ probes: [DDCProbe], isRetry: Bool) {
+    private func assemble(_ probes: [DDCProbe], kind: ScanKind) {
         let external = Self.onlineExternalDisplays()
         var claimed = Set<CGDirectDisplayID>()
         var unresponsive = Set<CGDirectDisplayID>()   // DDC 서비스는 있는데 읽기에 무응답
@@ -201,10 +225,22 @@ final class DisplayControlManager {
         // 감마로 떨어졌거나 화면과 짝짓지 못한 모니터가 있으면 잠시 뒤 다시 프로브한다
         let incomplete = DDCService.available
             && result.contains { !$0.isDDC || $0.displayID == nil }
-        if isRetry, Self.resolvedCount(result) <= Self.resolvedCount(monitors) {
+        let reprobe = kind != .full
+        if reprobe, Self.resolvedCount(result) <= Self.resolvedCount(monitors) {
             // 달라진 게 없다 — 캐시(그 사이 사용자가 바꾼 값 포함)를 그대로 둔다
-            if incomplete { scheduleRetry() }
+            if kind == .retry {
+                if incomplete, retryAttempt < Self.retryDelays.count {
+                    scheduleRetry()
+                } else {
+                    // 사슬이 실제로 돌았는지 로그로 알 수 있게 끝에 한 줄만 남긴다
+                    SpotLog.info("모니터 재프로브 \(retryAttempt)회 — 변화 없음", .display)
+                }
+            }
             return
+        }
+        if reprobe {
+            keyReprobeInterval = Self.keyReprobeBaseInterval
+            onMonitorsPromoted?()
         }
 
         // DDC로 승격된 화면에 감마 디밍이 남아 있으면 백라이트와 겹쳐 이중으로
@@ -223,9 +259,9 @@ final class DisplayControlManager {
                 ? "\(monitor.name): DDC 밝기 \(monitor.brightness)%"
                 : "\(monitor.name): 감마 (\(monitor.diagnosis))"
         }
-        SpotLog.info("모니터 \(isRetry ? "재프로브" : "스캔") — 외장 \(external.count)대, DDC 서비스 \(probes.count)개"
+        SpotLog.info("모니터 \(kind.label) — 외장 \(external.count)대, DDC 서비스 \(probes.count)개"
                      + (summary.isEmpty ? "" : " · " + summary.joined(separator: " · ")), .display)
-        if incomplete { scheduleRetry() }
+        if incomplete, kind != .volumeKey { scheduleRetry() }
     }
 
     /// 감마로 떨어진 이유 한 줄 (진단 표시·로그용)
@@ -438,7 +474,14 @@ final class DisplayControlManager {
     private func audioTargets() -> [Int] {
         let audio = AudioOutputMonitor.shared
         let named = audioNamedMonitors()
-        if !named.isEmpty { return named.filter { monitors[$0].isDDC } }
+        if !named.isEmpty {
+            let ddc = named.filter { monitors[$0].isDDC }
+            if !ddc.isEmpty || audio.systemCanControlVolume { return ddc }
+            // 이름이 일치하는 것이 감마 항목뿐이어도, 화면과 짝짓지 못한 DDC 항목이 있으면
+            // 같은 모니터가 둘로 갈려 잡힌 것일 수 있다 (DDC 항목은 이름을 못 얻어
+            // "외장 모니터"가 된다). 그 항목까지 막으면 전에는 되던 구성에서 키가 죽는다.
+            return monitors.indices.filter { monitors[$0].displayID == nil && monitors[$0].volume != nil }
+        }
         if !audio.systemCanControlVolume {
             return monitors.indices.filter { monitors[$0].volume != nil }
         }
@@ -454,13 +497,18 @@ final class DisplayControlManager {
 
     /// 볼륨 키를 받았는데 소리가 나가는 모니터가 DDC로 안 잡혀 있으면 다시 프로브한다.
     /// 예약된 재프로브가 다 끝난 뒤에야 모니터가 응답하기 시작한 경우의 안전망 —
-    /// 첫 키는 못 살리지만 다음 키부터는 동작한다. 10초에 한 번만.
+    /// 첫 키는 못 살리지만 다음 키부터는 동작한다. 간격은 10초에서 시작해 소득이 없으면
+    /// 두 배씩(최대 5분) 늘어난다. 시스템이 볼륨을 다루는 장치면 키가 제대로 넘어간
+    /// 것이므로 하지 않는다.
     private func reprobeAudioMonitorIfNeeded() {
-        guard audioNamedMonitors().contains(where: { !monitors[$0].isDDC }) else { return }
-        if let last = lastKeyReprobe, Date().timeIntervalSince(last) < 10 { return }
+        guard !volumeKeyUnreachableNames().isEmpty else { return }
+        if let last = lastKeyReprobe {
+            guard Date().timeIntervalSince(last) >= keyReprobeInterval else { return }
+            keyReprobeInterval = min(Self.keyReprobeMaxInterval, keyReprobeInterval * 2)
+        }
         lastKeyReprobe = Date()
         SpotLog.info("볼륨 키 — 출력 장치 \(AudioOutputMonitor.shared.deviceName ?? "?")의 모니터가 DDC로 안 잡혀 있어 재프로브", .display)
-        scan(isRetry: true)
+        scan(.volumeKey)
     }
 
     /// 볼륨 키가 지금 어디로 가는지 — 런처 진단 표시용
@@ -470,7 +518,9 @@ final class DisplayControlManager {
 
     /// 소리가 나가는데 DDC로 안 잡혀 볼륨 키가 닿지 못하는 모니터 — 런처 진단 표시용
     func volumeKeyUnreachableNames() -> [String] {
-        audioNamedMonitors().filter { !monitors[$0].isDDC }.map { monitors[$0].name }
+        // 시스템이 볼륨을 다루는 장치거나 키가 갈 곳이 있으면 닿지 못하는 것이 아니다
+        guard !AudioOutputMonitor.shared.systemCanControlVolume, audioTargets().isEmpty else { return [] }
+        return audioNamedMonitors().filter { !monitors[$0].isDDC }.map { monitors[$0].name }
     }
 
     /// 해당 디스플레이의 모니터 인덱스. 못 찾으면 전체를 대상으로 한다.

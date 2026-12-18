@@ -44,6 +44,9 @@ final class BrightnessScheduler {
     func start() {
         let display = DisplayControlManager.shared
         display.onUserBrightnessChange = { [weak self] in self?.userDidChangeBrightness() }
+        // 재프로브로 승격된 모니터는 감마로 적용해 둔 스케줄 값이 걷히고 하드웨어 밝기로
+        // 돌아간다. 같은 구간이라도 다시 적용하게 한다 (사용자가 바꾼 구간이면 tick이 건너뛴다).
+        display.onMonitorsPromoted = { [weak self] in self?.appliedSegment = nil }
         display.onMonitorsChanged = { [weak self] in
             self?.waitingForWake = false
             self?.tick()
