@@ -128,7 +128,14 @@ enum DDCService {
                 let readOK = reply.withUnsafeMutableBytes {
                     symbols.read(avService, chipAddress, sourceAddress, $0.baseAddress, 11)
                 }
-                if readOK == KERN_SUCCESS, reply[2] == 0x02, checksumValid(reply) {
+                // reply[4]는 요청한 VCP 코드의 에코 — 다르면 다른 요청의 응답이 남은 것이라 재시도한다.
+                if readOK == KERN_SUCCESS, reply[2] == 0x02, checksumValid(reply), reply[4] == vcp {
+                    // reply[3]은 결과 코드: 0 = 정상, 1 = 모니터가 이 VCP 코드를 지원하지 않음.
+                    // 미지원 응답도 프레임은 멀쩡하고 값 자리에 직전 읽기의 값이 남아 온다.
+                    // 이 검사가 없어서 스피커 없는 DELL U2715H의 볼륨(0x62)·음소거(0x8D)가
+                    // "지원, 46%"로 읽혔고, 볼륨 키 폴백이 소리가 나지 않는 DELL로 갔다
+                    // (2026-12-18 실측: 볼륨 응답 `6e 88 02 01 62 00 00 64 00 2e`).
+                    guard reply[3] == 0 else { return nil }
                     return (current: Int(reply[8]) << 8 | Int(reply[9]),
                             max: Int(reply[6]) << 8 | Int(reply[7]))
                 }

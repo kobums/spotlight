@@ -277,8 +277,15 @@ final class DisplayProvider: SearchProvider {
 
     /// 볼륨 키가 향하는 곳 — 매칭/폴백된 모니터 이름들, 없으면 "시스템"
     private static func volumeRouteTargets() -> String {
-        let names = DisplayControlManager.shared.volumeKeyTargetNames()
-        return names.isEmpty ? "시스템 (모니터 대상 아님)" : names.joined(separator: ", ")
+        let manager = DisplayControlManager.shared
+        let names = manager.volumeKeyTargetNames()
+        if !names.isEmpty { return names.joined(separator: ", ") }
+        // 소리는 모니터로 나가는데 그 모니터가 DDC로 안 잡힌 상태 — "시스템"이라고 하면 틀린 안내다
+        let unreachable = manager.volumeKeyUnreachableNames()
+        if !unreachable.isEmpty {
+            return "⚠️ " + unreachable.joined(separator: ", ") + " — DDC로 잡히지 않아 조절 불가 (원인은 밝기 진단 참고)"
+        }
+        return "시스템 (모니터 대상 아님)"
     }
 
     /// 볼륨 키 라우팅의 판단 근거 한 줄
