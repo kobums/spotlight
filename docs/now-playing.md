@@ -32,6 +32,7 @@ Spotify나 브라우저처럼 다른 앱에서 재생하는 것도 보여 준다
 ```
 Sources/Spot/NowPlaying/        Spot 본체에 들어가는 쪽 (SwiftPM)
 ├── NowPlayingService           진입점: 쓸 수 있는 환경인지, 위젯이 놓여 있는지 보고 모니터를 켜고 끈다
+├── StaleWidgetProcess          업데이트 전부터 떠 있던 위젯 프로세스 끄기 (아래 "업데이트 뒤에 남는 위젯 프로세스")
 ├── NowPlayingMenuSection       메뉴바의 "지금 재생 중 위젯" 하위 메뉴
 ├── MusicBridge                 음악 앱과 Apple Event로 대화 (상태·곡·위치·아트 읽기, 재생 제어)
 ├── MusicMonitor                재생 알림 + 주기 확인으로 상태를 따라가며 상태 파일을 쓰고 위젯을 새로 고침
@@ -61,6 +62,41 @@ Widget/                         Xcode로 빌드하는 쪽
 놓여 있으면 `MusicMonitor`를 켠다. Spot이 켜진 뒤에 위젯을 추가한 경우를 위해, 위젯은 타임라인을 만들 때마다
 Darwin 알림(`WidgetPresence`)을 보낸다. 이 알림은 같은 사용자의 어떤 프로세스든 보낼 수 있어서, Spot은 알림을 받으면
 바로 켜지 않고 위젯이 놓여 있는지 다시 확인한 뒤에 켠다. 위젯을 지워도 Spot을 다시 켤 때까지는 계속 돈다.
+
+### 업데이트 뒤에 남는 위젯 프로세스
+
+위젯 확장 프로세스는 시스템(chronod)이 띄우고, 앱을 바꿔 넣어도(`brew upgrade` 등) 떠 있던 것은 그대로 남는다.
+그러면 시스템이 그 프로세스가 만든 타임라인을 모두 버려서 위젯이 마지막으로 그린 모습에서 멈춘다. Spot과 위젯의 로그는
+평소와 똑같이 찍히고(상태 파일도 제대로 바뀐다) chronod 로그에만 이유가 남는다.
+
+```
+reload: failed with error …bundleStubNotSupported(…"Bundle version did not match; LaunchServices DB may need to be rebuilt")
+```
+
+0.3.13으로 올린 뒤 이틀 동안 이 상태였다(2026-12-18~20). 그래서 Spot은 켜질 때 `StaleWidgetProcess`로
+지금 번들에서 뜬 것이 확실한 위젯 프로세스만 남기고 끈다. 끄면 다음 갱신 때 시스템이 새 번들에서 다시 띄운다.
+
+보는 대상은 같은 사용자의, 시스템이 띄운(부모가 launchd) `SpotWidget` 프로세스 가운데 실행 파일 경로가
+`…/SpotWidget.appex/Contents/MacOS/SpotWidget`으로 끝나거나 경로가 나오지 않는 것이다. 그 가운데 다음을 끈다.
+
+- 경로가 나오지 않는다: 실행 파일이 지워졌다.
+- 경로가 지금 번들의 것과 다르다: 예전 번들이 다른 곳으로 옮겨졌다(또는 다른 자리에 둔 사본의 위젯이다).
+- 경로는 같은데, 프로세스가 번들을 넣은 때보다 먼저 떴다. "번들을 넣은 때"는 실행 파일·`Info.plist`와
+  `Spot.app`에서 실행 파일까지의 폴더들이 바뀐 시각(ctime) 가운데 가장 늦은 것이다. 지운 자리에 새 파일이 놓이면
+  예전 프로세스의 경로도 새 파일과 같게 나오고, 통째로 옮겨 넣으면 안쪽 파일의 시각은 그대로라 폴더까지 본다.
+
+알아 둘 점:
+
+- **Spot이 켜질 때만** 본다. 앱을 바꿔 넣고도 예전 Spot을 계속 띄워 두면, 다시 켤 때까지 위젯은 멈춰 있다.
+- 팀 서명된 `Spot.app`을 두 군데에 두고 번갈아 켜면 서로 상대의 위젯 프로세스를 끈다(다음 갱신 때 다시 뜨므로 해는 없다).
+- 끈 프로세스와 이유는 로그의 `stale` 범주에 남는다.
+
+위젯이 멈췄을 때 확인하는 법:
+
+```sh
+/usr/bin/log show --last 10m --predicate 'process == "chronod" AND eventMessage CONTAINS "com.gowoobro.spot.widget:NowPlayingWidget] reload: "'
+pkill -x SpotWidget   # 급할 때: 떠 있는 위젯 프로세스를 끄면 다음 갱신 때 새로 뜬다
+```
 
 ## 동작 방식
 
