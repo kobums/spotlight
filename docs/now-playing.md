@@ -32,6 +32,7 @@ Spotify나 브라우저처럼 다른 앱에서 재생하는 것도 보여 준다
 ```
 Sources/Spot/NowPlaying/        Spot 본체에 들어가는 쪽 (SwiftPM)
 ├── NowPlayingService           진입점: 쓸 수 있는 환경인지, 위젯이 놓여 있는지 보고 모니터를 켜고 끈다
+├── StaleWidgetProcess          업데이트 전부터 떠 있던 위젯 프로세스 끄기 (아래 "업데이트 뒤에 남는 위젯 프로세스")
 ├── NowPlayingMenuSection       메뉴바의 "지금 재생 중 위젯" 하위 메뉴
 ├── MusicBridge                 음악 앱과 Apple Event로 대화 (상태·곡·위치·아트 읽기, 재생 제어)
 ├── MusicMonitor                재생 알림 + 주기 확인으로 상태를 따라가며 상태 파일을 쓰고 위젯을 새로 고침
@@ -61,6 +62,29 @@ Widget/                         Xcode로 빌드하는 쪽
 놓여 있으면 `MusicMonitor`를 켠다. Spot이 켜진 뒤에 위젯을 추가한 경우를 위해, 위젯은 타임라인을 만들 때마다
 Darwin 알림(`WidgetPresence`)을 보낸다. 이 알림은 같은 사용자의 어떤 프로세스든 보낼 수 있어서, Spot은 알림을 받으면
 바로 켜지 않고 위젯이 놓여 있는지 다시 확인한 뒤에 켠다. 위젯을 지워도 Spot을 다시 켤 때까지는 계속 돈다.
+
+### 업데이트 뒤에 남는 위젯 프로세스
+
+위젯 확장 프로세스는 시스템(chronod)이 띄우고, 앱을 바꿔 넣어도(`brew upgrade` 등) 떠 있던 것은 그대로 남는다.
+그러면 시스템이 그 프로세스가 만든 타임라인을 모두 버려서 위젯이 마지막으로 그린 모습에서 멈춘다. Spot과 위젯의 로그는
+평소와 똑같이 찍히고(상태 파일도 제대로 바뀐다) chronod 로그에만 이유가 남는다.
+
+```
+reload: failed with error …bundleStubNotSupported(…"Bundle version did not match; LaunchServices DB may need to be rebuilt")
+```
+
+0.3.13으로 올린 뒤 이틀 동안 이 상태였다(2026-12-18~20). 그래서 Spot은 켜질 때 `StaleWidgetProcess`로
+지금 번들의 실행 파일에서 뜬 것이 확실한 위젯 프로세스만 남기고 끈다. 끄면 다음 갱신 때 시스템이 새 번들에서 다시 띄운다.
+
+- 바꿔 넣기 전의 실행 파일은 옮겨졌거나 지워져서, 프로세스 경로가 다르게 나오거나 아예 나오지 않는다.
+- 같은 자리에 덮어쓴 경우는 경로가 같으므로, 프로세스가 뜬 시각이 실행 파일·`Info.plist`를 써 넣은 시각보다 앞인지 본다.
+
+위젯이 멈췄을 때 확인하는 법:
+
+```sh
+/usr/bin/log show --last 10m --predicate 'process == "chronod" AND eventMessage CONTAINS "com.gowoobro.spot.widget:NowPlayingWidget] reload: "'
+pkill -x SpotWidget   # 급할 때: 떠 있는 위젯 프로세스를 끄면 다음 갱신 때 새로 뜬다
+```
 
 ## 동작 방식
 
