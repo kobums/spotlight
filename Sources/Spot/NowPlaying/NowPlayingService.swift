@@ -87,9 +87,9 @@ final class NowPlayingService {
 
     /// 앱을 바꿔 넣기 전부터 떠 있던 위젯 프로세스를 끈다. 남겨 두면 시스템이 위젯 갱신을 모두 버린다(`StaleWidgetProcess`).
     private func terminateStaleWidgetProcesses() {
-        let count = StaleWidgetProcess.terminateAll()
+        let count = StaleWidgetProcess.terminateStale()
         guard count > 0 else { return }
-        log.info("업데이트 전의 위젯 프로세스 \(count)개를 끔")
+        log.info("업데이트 전의 위젯 프로세스 \(count)개를 끔. 위젯 갱신을 다시 요청함")
         // 프로세스가 내려가는 사이에 나간 갱신 요청은 버려질 수 있어, 조금 뒤에 한 번 더 요청한다.
         Task {
             try? await Task.sleep(for: .seconds(1))
