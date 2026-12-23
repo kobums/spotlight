@@ -402,7 +402,8 @@ final class DisplayControlManager {
     /// 제어 대상이 하나도 없으면 nil — 호출자가 이벤트를 시스템에 넘기면 된다.
     @discardableResult
     func adjustBrightness(by delta: Int, displayID: CGDirectDisplayID?) -> Feedback? {
-        if let displayID, CGDisplayIsBuiltin(displayID) != 0 {
+        // 미러링 중에는 내장 화면만 대상으로 잡힐 수 있어 기존처럼 외장 모니터를 조절한다
+        if let displayID, CGDisplayIsBuiltin(displayID) != 0, CGDisplayIsInMirrorSet(displayID) == 0 {
             guard let value = BuiltInBrightness.adjust(by: delta, display: displayID) else { return nil }
             // 밝기 스케줄은 외장 모니터 전용이라 onUserBrightnessChange를 부르지 않는다
             let feedback = Feedback(kind: .brightness, name: Self.displayName(displayID) ?? "내장 디스플레이",
@@ -533,7 +534,7 @@ final class DisplayControlManager {
     }
 
     /// 해당 외장 디스플레이의 모니터 인덱스. 못 찾으면 전체를 대상으로 한다
-    /// (화면과 짝짓지 못한 DDC 모니터에서 키가 죽지 않게). 내장 화면은 호출 전에 걸러진다.
+    /// (연결 직후 재스캔 전이거나 미러링 중일 때 키가 죽지 않게).
     private func targeting(_ displayID: CGDirectDisplayID?) -> [Int] {
         guard let displayID else { return Array(monitors.indices) }
         let matched = monitors.indices.filter { monitors[$0].displayID == displayID }

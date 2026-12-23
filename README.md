@@ -174,6 +174,7 @@ Sources/Spot/
 ├── Display/                              # 모니터 제어 (MonitorControl 방식)
 │   ├── DDCService.swift                  #   Apple Silicon DDC/CI (IOAVService dlsym)
 │   ├── GammaDimmer.swift                 #   DDC 불가 모니터 감마 디밍
+│   ├── BuiltInBrightness.swift          #   맥북 내장 화면 밝기 (DisplayServices dlsym)
 │   ├── DisplayControlManager.swift       #   통합 계층·상태 캐시·결합 디밍·핫플러그 재스캔·쓰기 실패 기록
 │   ├── BrightnessScheduler.swift         #   시각별 밝기 스케줄 (brightness-schedule.json)
 │   ├── AudioOutputMonitor.swift          #   기본 오디오 출력 감시 (볼륨 키 대상 매칭)

@@ -43,6 +43,9 @@ final class MediaKeyManager {
     private static let fineStep = 2
     /// 포커스 창 조회 제한 시간(초)
     private static let axTimeout: Float = 0.2
+    /// 이 간격(초) 안에 이어지는 밝기 키는 직전 대상 화면을 그대로 쓴다
+    private static let targetReuseInterval: TimeInterval = 0.5
+    private var lastBrightnessTarget: (display: CGDirectDisplayID?, at: Date)?
 
     private let enabledKey = "mediaKeysEnabled"
     private let promptedKey = "mediaKeysPermissionPrompted"
@@ -166,7 +169,8 @@ final class MediaKeyManager {
 
         // 런루프 소스를 메인에 달았으므로 이 콜백은 메인 스레드에서 불린다 —
         // 캐시(메인 전용)를 그대로 읽고, 삼킬지 여부를 동기로 결정한다.
-        // 하드웨어 쓰기는 DisplayControlManager가 큐로 넘기므로 탭이 막히지 않는다.
+        // DDC 쓰기는 DisplayControlManager가 큐로 넘긴다. 포커스 창 조회와 내장 화면 밝기는
+        // 여기서 동기로 돌므로, 조회에 제한 시간을 두고 연속 입력에서는 건너뛴다.
         let handled = Thread.isMainThread
             ? perform(key, modifiers: nsEvent.modifierFlags)
             : DispatchQueue.main.sync { self.perform(key, modifiers: nsEvent.modifierFlags) }
@@ -186,8 +190,8 @@ final class MediaKeyManager {
 
         let feedback: DisplayControlManager.Feedback?
         switch key {
-        case .brightnessUp:   feedback = manager.adjustBrightness(by: step, displayID: Self.focusedDisplay())
-        case .brightnessDown: feedback = manager.adjustBrightness(by: -step, displayID: Self.focusedDisplay())
+        case .brightnessUp:   feedback = manager.adjustBrightness(by: step, displayID: brightnessTarget())
+        case .brightnessDown: feedback = manager.adjustBrightness(by: -step, displayID: brightnessTarget())
         case .soundUp:        feedback = manager.adjustVolume(by: step)
         case .soundDown:      feedback = manager.adjustVolume(by: -step)
         case .mute:           feedback = manager.toggleMute()
@@ -195,6 +199,19 @@ final class MediaKeyManager {
 
         // HUD는 DisplayControlManager가 직접 띄운다 (런처 명령과 공용)
         return feedback != nil
+    }
+
+    /// 밝기 키의 대상 화면. 키를 누르고 있는 동안에는 포커스 창을 다시 조회하지 않는다 —
+    /// 앞에 있는 앱이 응답하지 않으면 조회마다 axTimeout만큼 메인 스레드가 멈추기 때문이다.
+    private func brightnessTarget() -> CGDirectDisplayID? {
+        let display: CGDirectDisplayID?
+        if let last = lastBrightnessTarget, Date().timeIntervalSince(last.at) < Self.targetReuseInterval {
+            display = last.display
+        } else {
+            display = Self.focusedDisplay()
+        }
+        lastBrightnessTarget = (display, Date())
+        return display
     }
 
     /// 포커스된 창이 있는 디스플레이. 마우스 커서 위치는 보지 않는다.

@@ -129,8 +129,10 @@ DDC 수정 이후에는 음소거 대상(LG)이 생겼으므로 다시 확인할
 - **밝기**: 포커스된 창이 있는 화면 (2026-12-23, 이전에는 마우스 포인터가 올라간 화면).
   포커스된 창이 없으면 `NSScreen.main`.
   - 내장 화면이면 `BuiltInBrightness`(비공개 DisplayServices)로 직접 바꾼다. 실패하면 키를 시스템에 넘긴다.
+  - 0.5초 안에 이어지는 키는 직전 대상을 그대로 쓴다 — 응답 없는 앱이 앞에 있을 때 조회 지연이 쌓이지 않게.
+  - 미러링 중에는 외장 모니터를 조절한다.
   - 이전에는 내장 화면이 모니터 목록에 없어 "못 찾으면 전체" 폴백을 탔고, 맥북에서
-    밝기 키를 눌러도 외장 모니터가 바뀌었다. 이 폴백은 이제 외장 화면에만 쓴다.
+    밝기 키를 눌러도 외장 모니터가 바뀌었다. 이 폴백은 이제 외장 화면과 미러링에만 쓴다.
 - **볼륨·음소거**: **기본 오디오 출력 장치와 이름이 일치하는 모니터**
   (`AudioOutputMonitor` — CoreAudio 기본 출력 장치 리스너 + 공백·숫자 제거 정규화 비교,
   MonitorControl의 `MultiKeyboardVolume.audioDeviceNameMatching`과 동일).
@@ -179,6 +181,7 @@ Sources/Spot/Display/
 │                             DCPAVServiceProxy 열거, VCP 읽기/쓰기(요청 2회 전송)
 ├── GammaDimmer.swift         CGSetDisplayTransferByFormula 감마 스케일,
 │                             디스플레이 재구성 콜백에서 재적용
+├── BuiltInBrightness.swift  맥북 내장 화면 밝기 (DisplayServices dlsym) — 밝기 키 전용
 ├── DisplayControlManager.swift  통합 계층 — 모니터 목록·식별, 방법(ddc|gamma) 자동 판정,
 │                             밝기/볼륨/대비 get/set(0~100), 결합 디밍, 상태 캐시
 ├── AudioOutputMonitor.swift  CoreAudio 기본 출력 장치 감시 — 볼륨 키 대상 매칭 근거
