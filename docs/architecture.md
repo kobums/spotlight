@@ -204,7 +204,7 @@ MonitorControl 대체 — DDC/CI(비공개 IOAVService I²C)로 외장 모니터
 하드웨어 제어하고, DDC 불가 모니터는 감마 디밍으로 폴백한다. 진입점이 셋:
 
 1. **미디어 키** — `MediaKeyManager`의 CGEventTap이 NX 시스템 이벤트(밝기·볼륨 키)를 잡는다.
-   밝기는 커서 화면, 볼륨·음소거는 `AudioOutputMonitor`(CoreAudio 기본 출력 감시)와
+   밝기는 포커스된 창의 화면(내장은 `BuiltInBrightness`), 볼륨·음소거는 `AudioOutputMonitor`(CoreAudio 기본 출력 감시)와
    이름이 일치하는 모니터로 라우팅. 처리한 키만 삼키고 나머지는 시스템에 넘긴다
 2. **메뉴바 슬라이더** — `DisplayMenuSection`이 NSMenuItem.view에 모니터별 카드를 얹는다
 3. **런처 명령** — `DisplayProvider` (`밝기`/`볼륨`/`대비`/`음소거`)

@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 
-/// 키보드의 밝기·볼륨 미디어 키를 가로채 외장 모니터 제어로 돌린다 (MonitorControl 대체).
+/// 키보드의 밝기·볼륨 미디어 키를 가로채 포커스된 화면·소리 나는 모니터로 돌린다 (MonitorControl 대체).
 ///
 /// macOS는 내장 디스플레이가 없거나 외장 모니터가 애플 지원 모델이 아니면 밝기 키를
 /// 무시하고, DisplayPort/HDMI로 나가는 오디오는 볼륨 키를 아예 받지 않는다.
@@ -41,6 +41,11 @@ final class MediaKeyManager {
     private static let coarseStep = 6
     /// ⇧⌥ 동시 입력 시 미세 조절 (macOS의 1/4 눈금 관례)
     private static let fineStep = 2
+    /// 포커스 창 조회 제한 시간(초)
+    private static let axTimeout: Float = 0.2
+    /// 이 간격(초) 안에 이어지는 밝기 키는 직전 대상 화면을 그대로 쓴다
+    private static let targetReuseInterval: TimeInterval = 0.5
+    private var lastBrightnessTarget: (display: CGDirectDisplayID?, at: Date)?
 
     private let enabledKey = "mediaKeysEnabled"
     private let promptedKey = "mediaKeysPermissionPrompted"
@@ -164,7 +169,8 @@ final class MediaKeyManager {
 
         // 런루프 소스를 메인에 달았으므로 이 콜백은 메인 스레드에서 불린다 —
         // 캐시(메인 전용)를 그대로 읽고, 삼킬지 여부를 동기로 결정한다.
-        // 하드웨어 쓰기는 DisplayControlManager가 큐로 넘기므로 탭이 막히지 않는다.
+        // DDC 쓰기는 DisplayControlManager가 큐로 넘긴다. 포커스 창 조회와 내장 화면 밝기는
+        // 여기서 동기로 돌므로, 조회에 제한 시간을 두고 연속 입력에서는 건너뛴다.
         let handled = Thread.isMainThread
             ? perform(key, modifiers: nsEvent.modifierFlags)
             : DispatchQueue.main.sync { self.perform(key, modifiers: nsEvent.modifierFlags) }
@@ -173,9 +179,9 @@ final class MediaKeyManager {
 
     /// 실제 제어 수행. 제어 대상이 없으면 false를 돌려 이벤트를 시스템에 넘긴다.
     ///
-    /// 대상 선정이 키마다 다르다: 밝기는 **커서가 올라간 화면**(화면별 속성),
+    /// 대상 선정이 키마다 다르다: 밝기는 **포커스된 창이 있는 화면**(내장 포함),
     /// 볼륨·음소거는 **기본 오디오 출력 장치와 이름이 일치하는 모니터**(소리는
-    /// 커서와 무관하게 한 곳으로 나간다) — MonitorControl의 라우팅과 동일.
+    /// 포커스와 무관하게 한 곳으로 나간다).
     private func perform(_ key: MediaKey, modifiers: NSEvent.ModifierFlags) -> Bool {
         let manager = DisplayControlManager.shared
         lastKey = (key.label, Date())
@@ -184,8 +190,8 @@ final class MediaKeyManager {
 
         let feedback: DisplayControlManager.Feedback?
         switch key {
-        case .brightnessUp:   feedback = manager.adjustBrightness(by: step, displayID: Self.displayUnderCursor())
-        case .brightnessDown: feedback = manager.adjustBrightness(by: -step, displayID: Self.displayUnderCursor())
+        case .brightnessUp:   feedback = manager.adjustBrightness(by: step, displayID: brightnessTarget())
+        case .brightnessDown: feedback = manager.adjustBrightness(by: -step, displayID: brightnessTarget())
         case .soundUp:        feedback = manager.adjustVolume(by: step)
         case .soundDown:      feedback = manager.adjustVolume(by: -step)
         case .mute:           feedback = manager.toggleMute()
@@ -195,10 +201,35 @@ final class MediaKeyManager {
         return feedback != nil
     }
 
-    /// 마우스 포인터가 올라가 있는 디스플레이 — 조절 대상을 그 화면으로 좁힌다
-    private static func displayUnderCursor() -> CGDirectDisplayID? {
-        let location = NSEvent.mouseLocation
-        let screen = NSScreen.screens.first { $0.frame.contains(location) } ?? NSScreen.main
-        return screen?.displayID
+    /// 밝기 키의 대상 화면. 키를 누르고 있는 동안에는 포커스 창을 다시 조회하지 않는다 —
+    /// 앞에 있는 앱이 응답하지 않으면 조회마다 axTimeout만큼 메인 스레드가 멈추기 때문이다.
+    private func brightnessTarget() -> CGDirectDisplayID? {
+        let display: CGDirectDisplayID?
+        if let last = lastBrightnessTarget, Date().timeIntervalSince(last.at) < Self.targetReuseInterval {
+            display = last.display
+        } else {
+            display = Self.focusedDisplay()
+        }
+        lastBrightnessTarget = (display, Date())
+        return display
+    }
+
+    /// 포커스된 창이 있는 디스플레이. 마우스 커서 위치는 보지 않는다.
+    /// 포커스 창이 없으면(바탕화면 클릭 등) 시스템이 활성으로 보는 화면(NSScreen.main).
+    private static func focusedDisplay() -> CGDirectDisplayID? {
+        (focusedWindowScreen() ?? NSScreen.main)?.displayID
+    }
+
+    private static func focusedWindowScreen() -> NSScreen? {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let element = AXUIElementCreateApplication(app.processIdentifier)
+        // 이벤트 탭 콜백 안이라 응답 없는 앱을 기본 제한(6초)까지 기다리면 입력이 막힌다
+        AXUIElementSetMessagingTimeout(element, axTimeout)
+        guard let window = AX.element(AX.attribute(element, kAXFocusedWindowAttribute as String)) else { return nil }
+        AXUIElementSetMessagingTimeout(window, axTimeout)
+        // Finder의 바탕화면은 창이 아니면서 여러 화면에 걸친다 — 진짜 창만 인정한다
+        guard AX.attribute(window, kAXRoleAttribute as String) as? String == kAXWindowRole as String,
+              let frame = AX.frame(of: window) else { return nil }
+        return NSScreen.largestOverlap(withCG: frame)
     }
 }
