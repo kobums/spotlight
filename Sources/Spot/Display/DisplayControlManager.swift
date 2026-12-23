@@ -397,10 +397,19 @@ final class DisplayControlManager {
 
     // MARK: - 미디어 키용 제어 (디스플레이 대상)
 
-    /// 밝기 상대 조절. displayID가 nil이거나 못 찾으면 전체 모니터.
+    /// 밝기 상대 조절. 내장 화면이면 그 화면만 바꾸고 외장 모니터는 건드리지 않는다.
+    /// displayID가 nil이거나 외장인데 못 찾으면 전체 모니터.
     /// 제어 대상이 하나도 없으면 nil — 호출자가 이벤트를 시스템에 넘기면 된다.
     @discardableResult
     func adjustBrightness(by delta: Int, displayID: CGDirectDisplayID?) -> Feedback? {
+        if let displayID, CGDisplayIsBuiltin(displayID) != 0 {
+            guard let value = BuiltInBrightness.adjust(by: delta, display: displayID) else { return nil }
+            // 밝기 스케줄은 외장 모니터 전용이라 onUserBrightnessChange를 부르지 않는다
+            let feedback = Feedback(kind: .brightness, name: Self.displayName(displayID) ?? "내장 디스플레이",
+                                    value: value, muted: false, displayID: displayID)
+            hud.show(feedback)
+            return feedback
+        }
         let indices = targeting(displayID)
         guard !indices.isEmpty else { return nil }
         var feedback: Feedback?
@@ -523,7 +532,8 @@ final class DisplayControlManager {
         return audioNamedMonitors().filter { !monitors[$0].isDDC }.map { monitors[$0].name }
     }
 
-    /// 해당 디스플레이의 모니터 인덱스. 못 찾으면 전체를 대상으로 한다.
+    /// 해당 외장 디스플레이의 모니터 인덱스. 못 찾으면 전체를 대상으로 한다
+    /// (화면과 짝짓지 못한 DDC 모니터에서 키가 죽지 않게). 내장 화면은 호출 전에 걸러진다.
     private func targeting(_ displayID: CGDirectDisplayID?) -> [Int] {
         guard let displayID else { return Array(monitors.indices) }
         let matched = monitors.indices.filter { monitors[$0].displayID == displayID }
