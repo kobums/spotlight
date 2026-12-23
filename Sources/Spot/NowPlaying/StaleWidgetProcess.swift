@@ -5,8 +5,9 @@ import OSLog
 /// 앱을 새 버전으로 바꿔 넣기 전부터 떠 있던 위젯 확장 프로세스를 찾아 끈다.
 ///
 /// 위젯 확장은 시스템(chronod)이 띄우고, 앱을 바꿔 넣어도(`brew upgrade` 등) 떠 있던 프로세스는 그대로 남는다.
-/// 그러면 시스템이 그 프로세스가 만든 타임라인을 "Bundle version did not match"로 모두 버려서, 위젯이 마지막으로
-/// 그린 모습에서 멈춘다. 끄면 다음 갱신 때 시스템이 새 번들에서 다시 띄운다.
+/// 남은 프로세스는 예전 코드로 계속 그리고, 빌드 번호(`CFBundleVersion`)까지 달라졌으면 시스템이 그 프로세스가 만든
+/// 타임라인을 "Bundle version did not match"로 모두 버려서 위젯이 마지막으로 그린 모습에서 멈춘다.
+/// 끄면 다음 갱신 때 시스템이 새 번들에서 다시 띄운다.
 /// `scripts/install.sh`가 설치할 때 하는 일을, 다른 길로 업데이트한 경우에도 하는 것이다.
 enum StaleWidgetProcess {
     private static let processName = "SpotWidget"
